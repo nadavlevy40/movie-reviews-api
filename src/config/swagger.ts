@@ -53,6 +53,43 @@ const swaggerOptions: swaggerJsdoc.Options = {
             },
           },
         },
+        User: {
+          type: 'object',
+          required: ['id', 'name', 'email', 'role', 'createdAt', 'updatedAt'],
+          properties: {
+            id: { type: 'string', example: '507f1f77bcf86cd799439011' },
+            name: { type: 'string', example: 'Alice Johnson' },
+            email: { type: 'string', format: 'email', example: 'alice@example.com' },
+            role: { type: 'string', enum: ['user', 'admin'], example: 'user' },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+        },
+        RegisterInput: {
+          type: 'object',
+          required: ['name', 'email', 'password'],
+          properties: {
+            name: { type: 'string', minLength: 2, maxLength: 100, example: 'Alice Johnson' },
+            email: { type: 'string', format: 'email', example: 'alice@example.com' },
+            password: { type: 'string', minLength: 8, maxLength: 128, example: 'Password123!' },
+          },
+        },
+        LoginInput: {
+          type: 'object',
+          required: ['email', 'password'],
+          properties: {
+            email: { type: 'string', format: 'email', example: 'alice@example.com' },
+            password: { type: 'string', example: 'Password123!' },
+          },
+        },
+        AuthResponse: {
+          type: 'object',
+          required: ['user', 'token'],
+          properties: {
+            user: { $ref: '#/components/schemas/User' },
+            token: { type: 'string', example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' },
+          },
+        },
       },
     },
   },
