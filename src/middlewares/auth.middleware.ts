@@ -1,61 +1,46 @@
 import { NextFunction, Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
-import { env } from '../config/env';
-import { JwtPayload, UserRole } from '../types/auth.types';
+import { UserRole } from '../types/auth.types';
 import { AppError } from '../utils/AppError';
+import { verifyAccessToken } from '../utils/jwt';
 
-function isValidJwtPayload(payload: unknown): payload is JwtPayload {
-  if (typeof payload !== 'object' || payload === null) {
-    return false;
+function extractBearerToken(authorizationHeader?: string): string | null {
+  if (!authorizationHeader || !authorizationHeader.startsWith('Bearer ')) {
+    return null;
   }
-  const candidate = payload as Partial<JwtPayload>;
-  return (
-    typeof candidate.sub === 'string' &&
-    typeof candidate.email === 'string' &&
-    (candidate.role === 'user' || candidate.role === 'admin')
-  );
+
+  const token = authorizationHeader.slice('Bearer '.length).trim();
+  return token.length > 0 ? token : null;
 }
 
 export function authenticate(req: Request, _res: Response, next: NextFunction): void {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    next(new AppError('Authentication token is required', 401, 'UNAUTHORIZED'));
-    return;
-  }
-
-  const token = authHeader.slice('Bearer '.length).trim();
+  const token = extractBearerToken(req.headers.authorization);
   if (!token) {
-    next(new AppError('Authentication token is required', 401, 'UNAUTHORIZED'));
+    next(AppError.unauthorized('Authentication token is required'));
     return;
   }
 
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET);
-    if (!isValidJwtPayload(decoded)) {
-      next(new AppError('Invalid authentication token', 401, 'UNAUTHORIZED'));
-      return;
-    }
-
+    const payload = verifyAccessToken(token);
     req.user = {
-      id: decoded.sub,
-      email: decoded.email,
-      role: decoded.role,
+      id: payload.sub,
+      email: payload.email,
+      role: payload.role,
     };
     next();
-  } catch {
-    next(new AppError('Invalid or expired authentication token', 401, 'UNAUTHORIZED'));
+  } catch (err) {
+    next(err);
   }
 }
 
 export function authorize(...allowedRoles: UserRole[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) {
-      next(new AppError('Authentication required', 401, 'UNAUTHORIZED'));
+      next(AppError.unauthorized('Authentication required'));
       return;
     }
 
     if (!allowedRoles.includes(req.user.role)) {
-      next(new AppError('Insufficient permissions', 403, 'FORBIDDEN'));
+      next(AppError.forbidden('Insufficient permissions'));
       return;
     }
 

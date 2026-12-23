@@ -1,9 +1,8 @@
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import { env } from '../config/env';
 import { IUser, User } from '../models/user.model';
 import { PublicUser } from '../types/auth.types';
 import { AppError } from '../utils/AppError';
+import { signAccessToken } from '../utils/jwt';
 import { LoginInput, RegisterInput } from '../validators/auth.validator';
 
 const BCRYPT_SALT_ROUNDS = 10;
@@ -13,7 +12,12 @@ export interface AuthResult {
   token: string;
 }
 
-function toPublicUser(user: Pick<IUser, '_id' | 'name' | 'email' | 'role' | 'createdAt' | 'updatedAt'>): PublicUser {
+type SerializableUser = Pick<
+  IUser,
+  '_id' | 'name' | 'email' | 'role' | 'createdAt' | 'updatedAt'
+>;
+
+function toPublicUser(user: SerializableUser): PublicUser {
   return {
     id: user._id.toString(),
     name: user.name,
@@ -24,25 +28,22 @@ function toPublicUser(user: Pick<IUser, '_id' | 'name' | 'email' | 'role' | 'cre
   };
 }
 
-function signToken(user: PublicUser): string {
-  return jwt.sign(
-    {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-    },
-    env.JWT_SECRET,
-    {
-      expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
-    },
-  );
+function buildAuthResult(userDoc: SerializableUser): AuthResult {
+  const user = toPublicUser(userDoc);
+  const token = signAccessToken({
+    sub: user.id,
+    email: user.email,
+    role: user.role,
+  });
+
+  return { user, token };
 }
 
 export const authService = {
   async register(input: RegisterInput): Promise<AuthResult> {
     const existing = await User.findOne({ email: input.email });
     if (existing) {
-      throw new AppError('Email is already registered', 409, 'CONFLICT');
+      throw AppError.conflict('Email is already registered');
     }
 
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS);
@@ -54,33 +55,27 @@ export const authService = {
       role: 'user',
     });
 
-    const user = toPublicUser(createdUser);
-    const token = signToken(user);
-
-    return { user, token };
+    return buildAuthResult(createdUser);
   },
 
   async login(input: LoginInput): Promise<AuthResult> {
     const existingUser = await User.findOne({ email: input.email }).select('+passwordHash');
     if (!existingUser) {
-      throw new AppError('Invalid email or password', 401, 'UNAUTHORIZED');
+      throw AppError.unauthorized('Invalid email or password');
     }
 
     const isPasswordValid = await bcrypt.compare(input.password, existingUser.passwordHash);
     if (!isPasswordValid) {
-      throw new AppError('Invalid email or password', 401, 'UNAUTHORIZED');
+      throw AppError.unauthorized('Invalid email or password');
     }
 
-    const user = toPublicUser(existingUser);
-    const token = signToken(user);
-
-    return { user, token };
+    return buildAuthResult(existingUser);
   },
 
   async getCurrentUser(userId: string): Promise<PublicUser> {
     const existingUser = await User.findById(userId);
     if (!existingUser) {
-      throw new AppError('User not found', 401, 'UNAUTHORIZED');
+      throw AppError.unauthorized('User not found');
     }
 
     return toPublicUser(existingUser);
