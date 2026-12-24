@@ -11,6 +11,13 @@ jest.mock('../../src/models/movie.model', () => ({
   },
 }));
 
+jest.mock('../../src/models/review.model', () => ({
+  Review: {
+    aggregate: jest.fn().mockResolvedValue([]),
+    deleteMany: jest.fn().mockResolvedValue({ deletedCount: 0 }),
+  },
+}));
+
 describe('movieService', () => {
   const now = new Date('2026-01-01T00:00:00.000Z');
   const owner: AuthenticatedUser = {

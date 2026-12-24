@@ -1,5 +1,6 @@
-import { FilterQuery } from 'mongoose';
+import { FilterQuery, Types } from 'mongoose';
 import { IMovie, Movie } from '../models/movie.model';
+import { Review } from '../models/review.model';
 import { AuthenticatedUser } from '../types/auth.types';
 import { AppError } from '../utils/AppError';
 import { ensureOwnerOrAdmin } from '../utils/permissions';
@@ -22,6 +23,13 @@ export interface PublicMovie {
   createdAt: Date;
   updatedAt: Date;
 }
+
+export interface MovieReviewStats {
+  reviewCount: number;
+  averageRating: number;
+}
+
+export interface MovieWithStats extends PublicMovie, MovieReviewStats {}
 
 export interface PaginatedMoviesResult {
   data: PublicMovie[];
@@ -90,6 +98,28 @@ function buildMovieFilter(query: ListMoviesQuery): FilterQuery<IMovie> {
   return filter;
 }
 
+async function computeMovieReviewStats(movieId: Types.ObjectId): Promise<MovieReviewStats> {
+  const [stats] = await Review.aggregate<{ reviewCount: number; averageRating: number }>([
+    { $match: { movie: movieId } },
+    {
+      $group: {
+        _id: '$movie',
+        reviewCount: { $sum: 1 },
+        averageRating: { $avg: '$rating' },
+      },
+    },
+  ]);
+
+  if (!stats) {
+    return { reviewCount: 0, averageRating: 0 };
+  }
+
+  return {
+    reviewCount: stats.reviewCount,
+    averageRating: Math.round(stats.averageRating * 100) / 100,
+  };
+}
+
 export const movieService = {
   async createMovie(input: CreateMovieInput, userId: string): Promise<PublicMovie> {
     const movie = await Movie.create({
@@ -124,13 +154,17 @@ export const movieService = {
     };
   },
 
-  async getMovieById(id: string): Promise<PublicMovie> {
+  async getMovieById(id: string): Promise<MovieWithStats> {
     const movie = await Movie.findById(id);
     if (!movie) {
       throw AppError.notFound('Movie not found');
     }
 
-    return toPublicMovie(movie);
+    const stats = await computeMovieReviewStats(movie._id as Types.ObjectId);
+    return {
+      ...toPublicMovie(movie),
+      ...stats,
+    };
   },
 
   async updateMovie(
@@ -158,6 +192,7 @@ export const movieService = {
     }
 
     ensureOwnerOrAdmin(movie.createdBy.toString(), user, 'movie');
+    await Review.deleteMany({ movie: movie._id });
     await movie.deleteOne();
   },
 };
