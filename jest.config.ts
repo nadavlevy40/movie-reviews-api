@@ -16,7 +16,7 @@ const config: Config = {
       },
     ],
   },
-  collectCoverageFrom: ['src/**/*.ts', '!src/server.ts'],
+  collectCoverageFrom: ['src/**/*.ts', '!src/server.ts', '!src/server.memory.ts'],
   coverageDirectory: 'coverage',
   clearMocks: true,
   verbose: true,
