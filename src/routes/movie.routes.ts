@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { movieController } from '../controllers/movie.controller';
+import { reviewController } from '../controllers/review.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import { validate } from '../middlewares/validate';
 import {
@@ -8,6 +9,11 @@ import {
   movieIdParamsSchema,
   updateMovieSchema,
 } from '../validators/movie.validator';
+import {
+  createReviewSchema,
+  listReviewsQuerySchema,
+  movieReviewsParamsSchema,
+} from '../validators/review.validator';
 
 const movieRouter = Router();
 
@@ -25,6 +31,18 @@ movieRouter.delete(
   authenticate,
   validate({ params: movieIdParamsSchema }),
   movieController.remove,
+);
+
+movieRouter.get(
+  '/:movieId/reviews',
+  validate({ params: movieReviewsParamsSchema, query: listReviewsQuerySchema }),
+  reviewController.listForMovie,
+);
+movieRouter.post(
+  '/:movieId/reviews',
+  authenticate,
+  validate({ params: movieReviewsParamsSchema, body: createReviewSchema }),
+  reviewController.createForMovie,
 );
 
 export { movieRouter };
